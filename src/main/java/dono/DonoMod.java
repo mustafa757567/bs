@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundEvent;
 
 import java.util.ArrayDeque;
 import java.util.Locale;
@@ -193,7 +193,7 @@ public class DonoMod implements ClientModInitializer {
         g.pose().translate(cx, cy);
         g.pose().scale(scale, scale);
         int x = -font.width(c) / 2;
-        for (int d = 3; d >= 1; d--) {
+        for (int d = 1; d >= 1; d--) {
             g.pose().pushMatrix();
             g.pose().translate(d * 0.25f, d * 0.3f);
             g.text(font, c, x, -4, argb(a, edge), false);
@@ -223,16 +223,16 @@ public class DonoMod implements ClientModInitializer {
                 float py = cy - (1 - e) * g.guiHeight() * 0.45f + idle * 2;
 
                 // Kalinlik katmanlari
-                for (int d = 14; d >= 1; d--)
-                    glyph(g, c, px + d * scale * 0.09f, py + d * scale * 0.11f, sx, sy,
-                            argb(a, mix(ALT[tier], DEEP[tier], d / 12f)));
+                for (int d = 18; d >= 1; d--)
+                    glyph(g, c, px + d * scale * 0.055f, py + d * scale * 0.07f, sx, sy,
+                            argb(a, mix(ALT[tier], DEEP[tier], d / 16f)));
                 // Koyu kenar
                 for (int k = 0; k < 8; k++)
-                    glyph(g, c, px + (float) Math.cos(k * 0.785) * scale * 0.32f,
-                            py + (float) Math.sin(k * 0.785) * scale * 0.32f, sx, sy, argb(a, DEEP[tier]));
+                    glyph(g, c, px + (float) Math.cos(k * 0.785) * scale * 0.2f,
+                            py + (float) Math.sin(k * 0.785) * scale * 0.2f, sx, sy, argb(a, DEEP[tier]));
                 // On yuz: yukaridan asagiya renk gecisi
                 int top = (int) (py - 7 * scale), bottom = (int) (py + 7 * scale);
-                int bands = 9;
+                int bands = 18;
                 for (int b = 0; b < bands; b++) {
                     int y0 = top + (bottom - top) * b / bands, y1 = top + (bottom - top) * (b + 1) / bands;
                     float f = b / (bands - 1f);
@@ -271,7 +271,7 @@ public class DonoMod implements ClientModInitializer {
             current = queue.poll();
             if (current == null) return;
             start = now;
-            play(SoundEvents.PLAYER_LEVELUP, tier(current.amount()) >= 2 ? 0.7f : 1.0f);
+            play(tier(current.amount()));
         }
 
         long t = now - start;
@@ -284,7 +284,7 @@ public class DonoMod implements ClientModInitializer {
 
         g.pose().pushMatrix();
         // Carpma anında ekran sarsintisi
-        float shake = clamp(1 - Math.abs(t - 700) / 350f) * (2 + tier * 2) * unit;
+        float shake = (t < 650 ? 0 : (float) Math.exp(-(t - 650) / 450.0)) * (5 + tier * 3) * unit;
         g.pose().translate((float) Math.sin(t / 17.0) * shake, (float) Math.cos(t / 13.0) * shake);
 
         // Arka plan karartma
@@ -315,6 +315,8 @@ public class DonoMod implements ClientModInitializer {
                 g.fill(x - 3, y - 3, x + 3, y + 3, argb(a * (1 - wave), MAIN[tier]));
             }
         }
+
+        quake(g, tier, t, a);
 
         // Havada donen 3D objeler
         for (int i = 0; i < 10 + tier * 4; i++) {
@@ -369,6 +371,7 @@ public class DonoMod implements ClientModInitializer {
         String text = format(current.amount());
         float scale = Math.min(6.5f * unit,
                 w * 0.72f / Minecraft.getInstance().font.width(styled(text)));
+        if (t > 650) scale *= 1 + 0.22f * (float) Math.exp(-(t - 650) / 160.0);
         amount(g, text, w / 2f, h * 0.47f, scale, tier, t, a);
 
         float pn = back((t - 900) / 450f);
@@ -382,8 +385,67 @@ public class DonoMod implements ClientModInitializer {
         if (t < 350) g.fill(0, 0, w, h, argb((1 - t / 350f) * (0.25f + tier * 0.2f), 0xFFFFFF));
     }
 
-    private static void play(net.minecraft.sounds.SoundEvent sound, float pitch) {
+    private static void play(int tier) {
+        SoundEvent sound = SoundEvent.createVariableRangeEvent(
+                Identifier.fromNamespaceAndPath("donutdono", "hit" + tier));
         Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(Holder.direct(sound), pitch, 1.0f));
+                SimpleSoundInstance.forUI(Holder.direct(sound), 1.0f, 1.0f));
+    }
+
+    /** Perspektifli, sarsilan zemin, catlaklar ve firlayan 3D kayalar. */
+    private static void quake(GuiGraphicsExtractor g, int tier, long t, float a) {
+        long q = t - 650;
+        if (q < 0) return;
+        int w = g.guiWidth() * 2, h = g.guiHeight() * 2;
+        float unit = h / 540f;
+        float power = (float) Math.exp(-q / 700.0);
+        float horizon = h * 0.62f, rise = back(q / 350f);
+        float base = h - (h - horizon) * rise;
+
+        // Zemin karolari
+        int cols = 14, rows = 7;
+        float[][] xs = new float[rows + 1][cols + 1], ys = new float[rows + 1][cols + 1];
+        for (int j = 0; j <= rows; j++) {
+            float depth = (float) Math.pow(j / (float) rows, 1.8);
+            for (int i = 0; i <= cols; i++) {
+                float ripple = (float) Math.sin(q / 70.0 - j * 1.3 - Math.abs(i - cols / 2f) * 0.8);
+                xs[j][i] = w / 2f + (i - cols / 2f) * w * (0.055f + depth * 0.17f);
+                ys[j][i] = base + depth * (h - horizon) * 1.1f + ripple * power * (14 + tier * 8) * unit * (0.3f + depth);
+            }
+        }
+        for (int j = 0; j < rows; j++)
+            for (int i = 0; i < cols; i++) {
+                int col = mix(DEEP[tier], ALT[tier], ((i + j) % 2) * 0.18f + j * 0.05f);
+                float[] px = {xs[j][i], xs[j][i + 1], xs[j + 1][i + 1], xs[j + 1][i]};
+                float[] py = {ys[j][i], ys[j][i + 1], ys[j + 1][i + 1], ys[j + 1][i]};
+                poly(g, px, py, argb(a * 0.85f, col), 2);
+                g.fill((int) px[0] - 2, (int) py[0] - 2, (int) px[0] + 3, (int) py[0] + 1, argb(a * 0.8f, MAIN[tier]));
+            }
+
+        // Merkezden yayilan catlaklar
+        float spread = clamp(q / 300f);
+        for (int c = 0; c < 9; c++) {
+            float x = w / 2f, y = h * 0.82f;
+            double an = c * Math.PI * 2 / 9 + rnd(c);
+            for (int k = 0; k < (int) (16 * spread); k++) {
+                double bend = an + (rnd(c * 31 + k) - 0.5) * 1.6;
+                for (int m = 0; m < 6; m++) {
+                    x += (float) Math.cos(bend) * 4 * unit;
+                    y += (float) Math.sin(bend) * 1.5f * unit;
+                    int thick = Math.max(1, (int) ((16 - k) / 4f * unit));
+                    g.fill((int) x, (int) y, (int) x + thick * 2, (int) y + thick, argb(a, MAIN[tier]));
+                }
+            }
+        }
+
+        // Firlayan kayalar (yercekimi)
+        float sec = q / 1000f;
+        for (int i = 0; i < 12 + tier * 5; i++) {
+            float x = w / 2f + (rnd(i + 70) - 0.5f) * w * 0.5f + (rnd(i + 71) - 0.5f) * w * 0.6f * sec;
+            float y = h * 0.85f - (0.7f + rnd(i + 72) * 0.9f) * h * sec + 0.7f * h * sec * sec;
+            if (y > h + 40) continue;
+            solid(g, CUBE, CUBE_F, x, y, (7 + rnd(i + 73) * 16) * unit,
+                    sec * 4 + i, sec * 3 + i * 0.5f, DEEP[tier], mix(ALT[tier], MAIN[tier], 0.4f), a);
+        }
     }
 }
