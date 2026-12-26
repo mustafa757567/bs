@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dono.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ActionBarMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

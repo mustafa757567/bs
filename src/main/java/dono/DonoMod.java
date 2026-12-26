@@ -12,6 +12,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.objects.PlayerSprite;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 
@@ -22,7 +24,7 @@ import java.util.regex.Pattern;
 
 public class DonoMod implements ClientModInitializer {
     /** Bu miktar ve ustu animasyon gosterir. */
-    static final double MIN = 10_000_000;
+    static final double MIN = 500_000;
     static final FontDescription FONT = new FontDescription.Resource(
             Identifier.fromNamespaceAndPath("donutdono", "big"));
 
@@ -33,6 +35,12 @@ public class DonoMod implements ClientModInitializer {
 
     record Dono(String name, double amount) {}
 
+    private static DonoMod instance;
+
+    public static void actionBar(String text) {
+        if (instance != null) instance.onMessage(text);
+    }
+
     private final ArrayDeque<Dono> queue = new ArrayDeque<>();
     private Dono current;
     private long start;
@@ -41,6 +49,7 @@ public class DonoMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        instance = this;
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onMessage(message.getString()));
 
         // Test: /dono 10m  /dono 50m  /dono 100m  (sunucuya gonderilmez)
@@ -84,6 +93,7 @@ public class DonoMod implements ClientModInitializer {
     }
 
     private static String format(double v) {
+        if (v < 1e6) return "$" + String.format(Locale.ROOT, "%.1f", v / 1e3).replace(".0", "") + "K";
         String[] units = {"M", "B", "T"};
         double n = v / 1e6;
         int i = 0;
@@ -281,6 +291,10 @@ public class DonoMod implements ClientModInitializer {
         if (a < 0.04f) return;
         int w = g.guiWidth(), h = g.guiHeight();
         float unit = h / 270f;
+        if (tier < 3) {             // 1B alti: onceden islenmis altin sahne
+            cinematic(g, t, a);
+            return;
+        }
 
         g.pose().pushMatrix();
         // Carpma anında ekran sarsintisi
@@ -341,14 +355,6 @@ public class DonoMod implements ClientModInitializer {
             }
         }
 
-        // Ustte dev donen obje
-        float grow = back((t - 300) / 700f);
-        if (grow > 0) {
-            solid(g, tier >= 2 ? GEM : CUBE, tier >= 2 ? GEM_F : CUBE_F, w, h * 0.34f,
-                    (20 + tier * 5) * unit * grow, t / 650f, 0.45f, mix(DEEP[tier], ALT[tier], 0.5f),
-                    MAIN[tier], a);
-        }
-
         // 1B: kirilan cam parcalari
         if (tier == 3 && t < 1800) {
             float p = t / 1800f;
@@ -368,6 +374,8 @@ public class DonoMod implements ClientModInitializer {
         }
         g.pose().popMatrix();
 
+        head(g, current.name(), w / 2f, h * 0.21f, 6f * unit, tier, t, a);
+
         String text = format(current.amount());
         float scale = Math.min(6.5f * unit,
                 w * 0.72f / Minecraft.getInstance().font.width(styled(text)));
@@ -383,6 +391,95 @@ public class DonoMod implements ClientModInitializer {
 
         // Acilis flasi
         if (t < 350) g.fill(0, 0, w, h, argb((1 - t / 350f) * (0.25f + tier * 0.2f), 0xFFFFFF));
+    }
+
+    /** Gondericinin kafasi: donerek gelir, kalinlikli ve suzulur. */
+    private static void head(GuiGraphicsExtractor g, String name, float cx, float cy, float scale,
+                             int tier, long t, float a) {
+        float p = clamp((t - 300) / 800f);
+        if (p <= 0) return;
+        Component c = Component.object(new PlayerSprite(ResolvableProfile.createUnresolved(name), true));
+        float grow = back(p);
+        float turn = (float) Math.cos((1 - p) * Math.PI * 4);
+        float sx = scale * grow * (Math.abs(turn) < 0.08f ? 0.08f : turn);
+        float sy = scale * grow;
+        float y = cy + (float) Math.sin(t / 350.0) * scale * 0.5f;
+        // Parlayan cerceve
+        int half = (int) (4.7f * Math.abs(sx)), tall = (int) (4.7f * sy);
+        g.fill((int) cx - half, (int) y - tall, (int) cx + half, (int) y + tall, argb(a * 0.9f, MAIN[tier]));
+        // Kalinlik
+        for (int d = 8; d >= 1; d--)
+            glyph(g, c, cx + d * scale * 0.09f, y + d * scale * 0.09f, sx, sy, argb(a, 0x333340));
+        glyph(g, c, cx, y, sx, sy, argb(a, 0xFFFFFF));
+    }
+
+    private static final FontDescription GOLD_BG = new FontDescription.Resource(
+            Identifier.fromNamespaceAndPath("donutdono", "gold_bg"));
+    private static final FontDescription GOLD_NUM = new FontDescription.Resource(
+            Identifier.fromNamespaceAndPath("donutdono", "gold_num"));
+    private static final String GLYPHS = "$0123456789.KMB";
+    private static final float[] ADVANCE = {23.0f, 23.5f, 14.1f, 23.5f, 21.6f, 24.2f, 22.1f, 22.1f, 20.9f, 22.6f, 21.9f, 11.8f, 27.0f, 31.0f, 23.3f};
+    private static final int FRAMES = 34;
+
+    /** Blender ile islenen kareler + canli yazilan 3D altin rakamlar. */
+    private void cinematic(GuiGraphicsExtractor g, long t, float a) {
+        Font font = Minecraft.getInstance().font;
+        int w = g.guiWidth(), h = g.guiHeight();
+        float unit = h / 270f;
+
+        // Arka plan: 4x3 parca, ekrani kaplar
+        int frame = (int) Math.min(FRAMES - 1, t * 12 / 1000);
+        float cover = Math.max(w / 576f, h / 324f);
+        g.pose().pushMatrix();
+        g.pose().translate((w - 576 * cover) / 2, (h - 324 * cover) / 2);
+        g.pose().scale(cover, cover);
+        for (int i = 0; i < 12; i++) {
+            Component tile = Component.literal(String.valueOf((char) (0xE000 + frame * 12 + i)))
+                    .withStyle(Style.EMPTY.withFont(GOLD_BG));
+            g.text(font, tile, (i % 4) * 144, (i / 4) * 108, argb(a, 0xFFFFFF), false);
+        }
+        g.pose().popMatrix();
+
+        head(g, current.name(), w / 2f, h * 0.19f, 6f * unit, 0, t, a);
+
+        // Miktar: rakamlar tek tek duser
+        String s = format(current.amount());
+        float total = 0;
+        for (int i = 0; i < s.length(); i++) total += ADVANCE[Math.max(0, GLYPHS.indexOf(s.charAt(i)))];
+        float scale = Math.min(h * 0.25f / 31f, w * 0.8f / total);
+        if (t > 650) scale *= 1 + 0.18f * (float) Math.exp(-(t - 650) / 160.0);
+        float x = w / 2f - total * scale / 2;
+        for (int i = 0; i < s.length(); i++) {
+            float adv = ADVANCE[Math.max(0, GLYPHS.indexOf(s.charAt(i)))] * scale;
+            float p = clamp((t - 200 - i * 70) / 420f);
+            if (p > 0) {
+                float y = h * 0.43f - (1 - back(p)) * h * 0.6f + (float) Math.sin(t / 380.0 + i * 0.6) * 1.5f * unit;
+                Component c = Component.literal(String.valueOf(s.charAt(i)))
+                        .withStyle(Style.EMPTY.withFont(GOLD_NUM));
+                g.pose().pushMatrix();
+                g.pose().translate(x + adv / 2, y);
+                g.pose().scale(scale, scale);
+                g.text(font, c, -24, -28, argb(a, 0xFFFFFF), false);
+                g.pose().popMatrix();
+            }
+            x += adv;
+        }
+
+        if (t > 900) label(g, current.name(), w / 2f, h * 0.66f, 2.8f * unit * back((t - 900) / 450f),
+                0xFFFFFF, DEEP[0], a);
+        if (t > 1300) label(g, "ALTIN YAGMURU", w / 2f, h * 0.76f, 1.5f * unit * back((t - 1300) / 400f),
+                MAIN[0], DEEP[0], a);
+
+        // Parlayan tozlar
+        for (int i = 0; i < 50; i++) {
+            float twinkle = (float) Math.sin(t / 130.0 + i * 1.7);
+            if (twinkle < 0.3f) continue;
+            int px = (int) (rnd(i + 200) * w);
+            int py = (int) ((rnd(i + 300) * h + t * 0.012f * unit) % h);
+            g.fill(px - 2, py, px + 3, py + 1, argb(a * twinkle, 0xFFF3B0));
+            g.fill(px, py - 2, px + 1, py + 3, argb(a * twinkle, 0xFFF3B0));
+        }
+        if (t > 620 && t < 900) g.fill(0, 0, w, h, argb((900 - t) / 280f * 0.45f, 0xFFF0C0));
     }
 
     private static void play(int tier) {

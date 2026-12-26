@@ -3,8 +3,20 @@
   "id": "donutdono",
   "version": "${version}",
   "name": "Donut Dono Alerts",
-  "description": "10M+ /pay alinca ekranda bagis animasyonu.",
+  "description": "500K+ /pay alinca ekranda bagis animasyonu.",
   "environment": "client",
-  "entrypoints": { "client": ["dono.DonoMod"] },
-  "depends": { "minecraft": "~26.4", "fabricloader": ">=0.20.1", "fabric-api": "*", "java": ">=25" }
+  "entrypoints": {
+    "client": [
+      "dono.DonoMod"
+    ]
+  },
+  "depends": {
+    "minecraft": "~26.4",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "java": ">=25"
+  },
+  "mixins": [
+    "donutdono.mixins.json"
+  ]
 }
