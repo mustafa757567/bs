@@ -4,11 +4,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 
@@ -88,7 +88,7 @@ public class DonoMod implements ClientModInitializer {
         return "$" + s + units[i];
     }
 
-    private void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+    private void render(GuiGraphicsExtractor g) {
         long now = System.currentTimeMillis();
         if (current != null && now - start > DURATION) current = null;
         if (current == null) {
@@ -96,7 +96,7 @@ public class DonoMod implements ClientModInitializer {
             if (current == null) return;
             start = now;
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                    SoundEvents.PLAYER_LEVELUP, current.amount() >= 1e8 ? 0.7f : 1.0f));
+                    Holder.direct(SoundEvents.PLAYER_LEVELUP), current.amount() >= 1e8 ? 0.7f : 1.0f, 1.0f));
         }
 
         long t = now - start;
